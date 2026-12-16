@@ -17,6 +17,14 @@ on:
         required: false
         type: boolean
         default: true
+      build_cmd:
+        required: false
+        type: string
+        default: ""
+      source_dir:
+        required: false
+        type: string
+        default: "./"
       run_up:
         required: false
         type: boolean
@@ -34,6 +42,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        if: inputs.build_cmd != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build project
+        if: inputs.build_cmd != ''
+        run: ${{ inputs.build_cmd }}
 
       - name: Deploy ${{ inputs.app_name }}
         env:
@@ -56,7 +74,7 @@ jobs:
             --exclude '.github/' \
             --exclude 'logs/' \
             --exclude 'state/' \
-            ./ "${REMOTE}:${REMOTE_DIR}/"
+            "${{ inputs.source_dir }}" "${REMOTE}:${REMOTE_DIR}/"
           if [ "${{ inputs.docker_build }}" = "true" ]; then
             ssh ${SSH_OPTS} "${REMOTE}" "cd ${REMOTE_DIR} && sudo docker compose build"
             if [ "${{ inputs.run_up }}" = "true" ]; then
