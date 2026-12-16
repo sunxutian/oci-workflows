@@ -1,0 +1,55 @@
+name: Reusable Docker Deploy to OCI
+
+on:
+  workflow_call:
+    inputs:
+      app_name:
+        required: true
+        type: string
+      oci_host:
+        required: true
+        type: string
+      oci_user:
+        required: false
+        type: string
+        default: ubuntu
+      run_up:
+        required: false
+        type: boolean
+        default: false
+      up_args:
+        required: false
+        type: string
+        default: ""
+    secrets:
+      OCI_SSH_KEY:
+        required: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy ${{ inputs.app_name }}
+        env:
+          OCI_SSH_KEY: ${{ secrets.OCI_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$OCI_SSH_KEY" > ~/.ssh/oci_deploy
+          chmod 600 ~/.ssh/oci_deploy
+          SSH_OPTS="-F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=accept-new -i ~/.ssh/oci_deploy"
+          REMOTE="${{ inputs.oci_user }}@${{ inputs.oci_host }}"
+          REMOTE_DIR="/home/${{ inputs.oci_user }}/${{ inputs.app_name }}"
+
+          ssh ${SSH_OPTS} "${REMOTE}" "sudo mkdir -p ${REMOTE_DIR}/state ${REMOTE_DIR}/logs && sudo chown -R ${{ inputs.oci_user }}:${{ inputs.oci_user }} ${REMOTE_DIR}"
+          rsync -avz -e "ssh ${SSH_OPTS}" \
+            --exclude '.git/' \
+            --exclude '.github/' \
+            --exclude 'logs/' \
+            --exclude 'state/' \
+            ./ "${REMOTE}:${REMOTE_DIR}/"
+          ssh ${SSH_OPTS} "${REMOTE}" "cd ${REMOTE_DIR} && sudo docker compose build"
+          if [ "${{ inputs.run_up }}" = "true" ]; then
+            ssh ${SSH_OPTS} "${REMOTE}" "cd ${REMOTE_DIR} && sudo docker compose up -d ${{ inputs.up_args }}"
+          fi
